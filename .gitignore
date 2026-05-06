@@ -1,0 +1,78 @@
+# ===== Секреты и конфигурация окружения =====
+.env
+.env.local
+.env.*.local
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.Python
+
+# Pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Mypy
+.mypy_cache/
+.dmypy.json
+
+# Ruff / linters
+.ruff_cache/
+
+# ===== Node.js / Frontend =====
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/.cache/
+frontend/.vite/
+*.tsbuildinfo
+
+# ===== Docker =====
+# Тома Docker (если монтируются локально)
+postgres_data/
+redis_data/
+weaviate_data/
+
+# ===== Загруженные файлы =====
+uploads/
+
+# ===== Кэш моделей ML =====
+models/
+*.bin
+*.safetensors
+huggingface/
+.hf_cache
+
+# ===== Логи =====
+*.log
+logs/
+
+# ===== IDE / редакторы =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ===== Claude Code =====
+.claude/
+.claudeignore
+
+# ===== ОС =====
+.DS_Store
+Thumbs.db
+desktop.ini
