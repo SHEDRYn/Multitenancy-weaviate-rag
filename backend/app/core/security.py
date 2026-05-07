@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -13,6 +14,11 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+
+
+def hash_token(token: str) -> str:
+    """SHA-256 хэш для хранения refresh-токенов. Bcrypt не подходит — токены длиннее 72 байт."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def create_access_token(subject: str | Any, expires_delta: timedelta | None = None) -> str:

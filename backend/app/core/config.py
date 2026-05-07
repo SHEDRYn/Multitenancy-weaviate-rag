@@ -29,14 +29,16 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
-    # ─── LLM (через LiteLLM) ───────────────────────────────────────────────
-    OPENAI_API_KEY: str = ""
+    # ─── LLM ───────────────────────────────────────────────────────────────
     LLM_MODEL: str = "gpt-4o-mini"
+    LLM_API_KEY: str = ""
+    LLM_API_BASE: str = ""           # пусто = дефолтный OpenAI URL
 
     # ─── Embedding ─────────────────────────────────────────────────────────
-    # multilingual-e5-large: поддерживает русский язык, 1024d, без API ключей
-    EMBEDDING_MODEL: str = "intfloat/multilingual-e5-large"
-    EMBEDDING_DIMENSION: int = 1024
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_API_BASE: str = ""     # пусто = дефолтный OpenAI URL
+    EMBEDDING_BATCH_SIZE: int = 512  # макс. текстов за один API-запрос
 
     # ─── Document Processing ───────────────────────────────────────────────
     MAX_FILE_SIZE_MB: int = 50

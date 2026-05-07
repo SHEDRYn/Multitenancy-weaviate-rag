@@ -69,7 +69,7 @@
 | Tenant States | Всегда Active | Inactive/Offloaded экономят до 80% RAM |
 | Hybrid search | Только vector | BM25 + vector = лучший recall |
 | Celery + Redis | Sync обработка | Документы > 10 МБ; не блокировать HTTP запрос |
-| LiteLLM | Прямой OpenAI SDK | Один интерфейс для OpenAI/Claude/Ollama |
+| openai.AsyncOpenAI | LiteLLM / прямой httpx | Нативная поддержка base_url, async streaming, /embeddings |
 | PostgreSQL | MongoDB | Реляционные связи (user→org→doc); ACID |
 
 ---
@@ -163,6 +163,7 @@
 - Nginx кэшировал IP backend при перезапуске контейнера → добавлен `resolver 127.0.0.11`
 - `TIMESTAMP WITHOUT TIME ZONE` + timezone-aware datetime → исправлено через `server_default=func.now()`
 - Тестовые email-адреса с доменом `.test` отклонялись email-validator → заменены на `.example.com`
+- `bcrypt 5.0.0` бросает `ValueError` на строках > 72 байт (JWT refresh-токены) → `hash_token()` переведён на `hashlib.sha256`
 
 **Итог тестирования:**
 | Набор тестов | Тесты | Результат |
@@ -177,6 +178,24 @@
 
 ---
 
+### Этап 6: Миграция на API-провайдеры
+
+**Цель:** Убрать локальные модели (sentence-transformers, PyTorch, HuggingFace) и LiteLLM. Весь инференс через OpenAI-совместимые API.
+
+- [x] Удалены `sentence-transformers`, `litellm` из зависимостей
+- [x] Добавлен `openai = "^2.35"` как единый клиент для LLM и эмбеддингов
+- [x] `EmbeddingService` → `AsyncOpenAI` с батчингом (`EMBEDDING_BATCH_SIZE`)
+- [x] `rag_service.py` → `AsyncOpenAI` для LLM стриминга; reranker удалён
+- [x] `config.py` → `LLM_API_KEY`, `LLM_API_BASE`, `EMBEDDING_API_KEY`, `EMBEDDING_API_BASE`
+- [x] `docker-compose.yml` → новые env-переменные, убран `HF_HOME`
+- [x] Удалён `.hf_cache` (2.15 ГБ), добавлен `.dockerignore`
+- [x] Все зависимости обновлены до актуальных версий, `poetry.lock` пересоздан
+- [x] Исправлен `hash_token` в `security.py` (bcrypt 5.0.0 → SHA-256 для JWT-токенов)
+
+**Статус:** ✅ Завершён (2026-05-07)
+
+---
+
 ## Прогресс по этапам
 
 | Этап | Статус | Дата начала | Дата завершения |
@@ -186,6 +205,7 @@
 | 3. RAG Pipeline | ✅ | 2026-05-06 | 2026-05-06 |
 | 4. Frontend | ✅ | 2026-05-06 | 2026-05-06 |
 | 5. Тестирование | ✅ | 2026-05-06 | 2026-05-07 |
+| 6. Миграция на API | ✅ | 2026-05-07 | 2026-05-07 |
 
 Обозначения: ⬜ не начат · 🔄 в процессе · ✅ завершён
 

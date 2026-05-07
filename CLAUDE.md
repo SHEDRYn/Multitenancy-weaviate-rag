@@ -25,7 +25,7 @@
 - Multi-tenancy Weaviate: изоляция данных по организациям (`org_{uuid}`)
 - Dynamic Index (Flat→HNSW при 10k объектов) + RQ 8-bit quantization
 - Celery pipeline: PDF/DOCX/TXT → chunking → embedding → Weaviate
-- RAG query: hybrid search (BM25+vector) → cross-encoder reranking → LLM streaming (SSE)
+- RAG query: hybrid search (BM25+vector) → LLM streaming (SSE)
 - React SPA: drag & drop, streaming чат, карточки источников, admin panel
 - Prometheus метрики, Swagger UI, health check
 
@@ -61,7 +61,6 @@
 | RQ 8-bit quantization | 4× сжатие при 98–99% recall, без фазы обучения |
 | Tenant States (Active/Inactive/Offloaded) | Cost optimization: неактивные тенанты не занимают RAM |
 | Hybrid search (BM25 + vector, alpha=0.5) | Лучший recall, чем чисто векторный поиск |
-| Cross-encoder reranking | Ранжирует пары (вопрос, чанк) совместно — точнее bi-encoder |
 | multilingual-e5-large | Мультиязычная модель (русский), 1024d, без API-ключей |
 | Celery async processing | Документы обрабатываются в фоне, не блокируют HTTP |
 | LiteLLM | Единый интерфейс: OpenAI / Claude / Ollama — легко менять провайдера |

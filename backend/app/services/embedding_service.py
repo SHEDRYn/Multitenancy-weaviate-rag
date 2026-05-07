@@ -1,4 +1,4 @@
-from sentence_transformers import SentenceTransformer
+from openai import AsyncOpenAI
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -9,29 +9,29 @@ _instance: "EmbeddingService | None" = None
 
 
 class EmbeddingService:
-    """
-    Singleton сервис для генерации эмбеддингов.
-
-    Модель: multilingual-e5-large
-    - Поддерживает русский язык нативно
-    - 1024 измерения, 512 токенов контекста
-    - Доступна через HuggingFace без API-ключей
-    - Требует префикс: "query: " для запросов, "passage: " для документов
-    """
-
     def __init__(self):
-        logger.info("Loading embedding model", model=settings.EMBEDDING_MODEL)
-        self.model = SentenceTransformer(settings.EMBEDDING_MODEL)
-        logger.info("Embedding model loaded")
+        self._client = AsyncOpenAI(
+            api_key=settings.EMBEDDING_API_KEY,
+            base_url=settings.EMBEDDING_API_BASE or None,
+        )
+        logger.info("Embedding service initialized", model=settings.EMBEDDING_MODEL)
 
-    def encode_documents(self, texts: list[str]) -> list[list[float]]:
-        """Эмбеддинги для документных чанков (с префиксом 'passage: ')."""
-        prefixed = [f"passage: {t}" for t in texts]
-        return self.model.encode(prefixed, normalize_embeddings=True).tolist()
+    async def _embed(self, texts: list[str]) -> list[list[float]]:
+        result = []
+        for i in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
+            batch = texts[i : i + settings.EMBEDDING_BATCH_SIZE]
+            response = await self._client.embeddings.create(
+                model=settings.EMBEDDING_MODEL,
+                input=batch,
+            )
+            result.extend(item.embedding for item in response.data)
+        return result
 
-    def encode_query(self, query: str) -> list[float]:
-        """Эмбеддинг для поискового запроса (с префиксом 'query: ')."""
-        return self.model.encode([f"query: {query}"], normalize_embeddings=True)[0].tolist()
+    async def encode_documents(self, texts: list[str]) -> list[list[float]]:
+        return await self._embed([f"passage: {t}" for t in texts])
+
+    async def encode_query(self, query: str) -> list[float]:
+        return (await self._embed([f"query: {query}"]))[0]
 
 
 def get_embedding_service() -> EmbeddingService:

@@ -1,7 +1,7 @@
 import re
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,7 @@ from app.core.deps import get_db, get_current_user
 from app.core.security import (
     hash_password,
     verify_password,
+    hash_token,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -17,7 +18,7 @@ from app.core.security import (
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.refresh_token import RefreshToken
-from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, UserResponse
+from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, UserResponse
 from app.services.tenant_service import create_tenant
 
 router = APIRouter()
@@ -29,9 +30,21 @@ def _slugify(name: str) -> str:
     return slug[:100]
 
 
+def _set_refresh_cookie(response: Response, token: str, expire_days: int) -> None:
+    response.set_cookie(
+        key="refresh_token",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=expire_days * 86400,
+        path="/",
+    )
+
+
 @router.post("/register", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def register(
     request: RegisterRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     # Проверить уникальность email
@@ -77,7 +90,6 @@ async def register(
     refresh_token_str = create_refresh_token(str(user.id))
 
     # Сохранить хэш refresh token
-    from app.core.security import hash_password as hash_token
     from datetime import timedelta
     from app.core.config import settings
     rt = RefreshToken(
@@ -89,9 +101,10 @@ async def register(
     db.add(rt)
     await db.commit()
 
+    _set_refresh_cookie(response, refresh_token_str, settings.REFRESH_TOKEN_EXPIRE_DAYS)
+
     return {
         "access_token": access_token,
-        "refresh_token": refresh_token_str,
         "token_type": "bearer",
         "user": {
             "id": str(user.id),
@@ -107,6 +120,7 @@ async def register(
 @router.post("/login", response_model=TokenResponse)
 async def login(
     request: LoginRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(User).where(User.email == request.email, User.is_active == True))
@@ -120,7 +134,6 @@ async def login(
     access_token = create_access_token(str(user.id))
     refresh_token_str = create_refresh_token(str(user.id))
 
-    from app.core.security import hash_password as hash_token
     from datetime import timedelta
     from app.core.config import settings
     rt = RefreshToken(
@@ -132,16 +145,21 @@ async def login(
     db.add(rt)
     await db.commit()
 
+    _set_refresh_cookie(response, refresh_token_str, settings.REFRESH_TOKEN_EXPIRE_DAYS)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token_str)
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_token(
-    request: RefreshRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ):
+    refresh_token_str = request.cookies.get("refresh_token")
+    if not refresh_token_str:
+        raise HTTPException(status_code=401, detail="Refresh token missing")
     try:
-        payload = decode_token(request.refresh_token)
+        payload = decode_token(refresh_token_str)
         if payload.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Invalid token type")
         user_id = payload.get("sub")
@@ -156,7 +174,6 @@ async def refresh_token(
     access_token = create_access_token(str(user.id))
     new_refresh = create_refresh_token(str(user.id))
 
-    from app.core.security import hash_password as hash_token
     from datetime import timedelta
     from app.core.config import settings
     rt = RefreshToken(
@@ -168,15 +185,16 @@ async def refresh_token(
     db.add(rt)
     await db.commit()
 
+    _set_refresh_cookie(response, new_refresh, settings.REFRESH_TOKEN_EXPIRE_DAYS)
     return TokenResponse(access_token=access_token, refresh_token=new_refresh)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
+    response: Response,
     current_user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # Отзываем все refresh токены пользователя
     from sqlalchemy import update
     await db.execute(
         update(RefreshToken)
@@ -184,7 +202,7 @@ async def logout(
         .values(revoked=True)
     )
     await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(key="refresh_token", path="/")
 
 
 @router.get("/me", response_model=UserResponse)

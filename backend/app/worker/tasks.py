@@ -89,7 +89,7 @@ async def _process_document_async(doc_id: str, file_path: str, kb_id: str, org_i
             from app.services.embedding_service import get_embedding_service
             embedding_svc = get_embedding_service()
             texts = [c["text"] for c in chunks]
-            vectors = embedding_svc.encode_documents(texts)
+            vectors = await embedding_svc.encode_documents(texts)
 
             # ── 4. Index в Weaviate ──────────────────────────────────────────
             await add_processing_log(db, UUID(doc_id), "indexing", f"Indexing {len(chunks)} chunks into Weaviate")

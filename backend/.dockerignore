@@ -1,0 +1,12 @@
+.hf_cache
+.pytest_cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+uploads/*
+celerybeat-schedule
+*.log
+.env
+.git

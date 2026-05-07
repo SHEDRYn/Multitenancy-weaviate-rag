@@ -1,6 +1,8 @@
 import time
 from typing import AsyncGenerator
 
+from openai import AsyncOpenAI
+
 from app.core.config import settings
 from app.core.logging import get_logger
 
@@ -16,19 +18,18 @@ async def query_rag(
 ) -> AsyncGenerator[dict, None]:
     """
     RAG Pipeline:
-    1. Embed вопрос (multilingual-e5-large)
+    1. Embed вопрос
     2. Hybrid search в Weaviate (BM25 + vector, alpha=0.5)
-    3. Reranking (cross-encoder/ms-marco-MiniLM-L-6-v2)
-    4. Сборка контекста с источниками
-    5. LLM streaming (через LiteLLM)
-    6. Сохранение в query_history
+    3. Сборка контекста с источниками
+    4. LLM streaming
+    5. Сохранение в query_history
     """
     start_time = time.time()
 
     # ── 1. Embed вопрос ──────────────────────────────────────────────────────
     from app.services.embedding_service import get_embedding_service
     emb_svc = get_embedding_service()
-    query_vector = emb_svc.encode_query(question)
+    query_vector = await emb_svc.encode_query(question)
 
     # ── 2. Hybrid search ─────────────────────────────────────────────────────
     from app.services.weaviate_client import get_weaviate_client
@@ -42,8 +43,8 @@ async def query_rag(
     results = tenant_coll.query.hybrid(
         query=question,
         vector=query_vector,
-        alpha=0.5,          # 0 = только BM25, 1 = только vector
-        limit=20,           # overfetch для reranking
+        alpha=0.5,
+        limit=5,
         filters=Filter.by_property("collection_id").equal(kb_id),
         return_metadata=MetadataQuery(score=True),
     )
@@ -52,7 +53,7 @@ async def query_rag(
         yield {"type": "chunk", "content": "По вашему запросу информация не найдена в базе знаний."}
         return
 
-    # ── 3. Reranking (cross-encoder) ─────────────────────────────────────────
+    # ── 3. Контекст с источниками ─────────────────────────────────────────────
     candidates = [
         {
             "content": obj.properties["content"],
@@ -64,12 +65,22 @@ async def query_rag(
         for obj in results.objects
     ]
 
-    reranked = _rerank(question, candidates, top_k=5)
+    # Дедупликация: для одного (doc_id, page) оставляем чанк с наивысшим score
+    seen: dict = {}
+    for c in candidates:
+        key = (c["doc_id"], c["page"])
+        if key not in seen or c["score"] > seen[key]["score"]:
+            seen[key] = c
+    candidates = sorted(seen.values(), key=lambda x: x["score"], reverse=True)
 
-    # ── 4. Контекст с источниками ─────────────────────────────────────────────
+    # Фильтрация: убираем источники ниже 20% от лучшего score
+    if candidates:
+        threshold = candidates[0]["score"] * 0.2
+        candidates = [c for c in candidates if c["score"] >= threshold]
+
     context_parts = [
         f"[Источник: {c['source']}, стр. {c['page']}]\n{c['content']}"
-        for c in reranked
+        for c in candidates
     ]
     context = "\n\n---\n\n".join(context_parts)
 
@@ -80,10 +91,10 @@ async def query_rag(
             "page": c["page"],
             "score": c["score"],
         }
-        for c in reranked
+        for c in candidates
     ]
 
-    # ── 5. LLM streaming ─────────────────────────────────────────────────────
+    # ── 4. LLM streaming ─────────────────────────────────────────────────────
     system_prompt = (
         "Ты — помощник, отвечающий на вопросы на основе предоставленного контекста. "
         "Отвечай только на основе контекста. Если ответа нет в контексте — скажи об этом. "
@@ -91,19 +102,20 @@ async def query_rag(
     )
     user_prompt = f"Контекст:\n{context}\n\nВопрос: {question}"
 
-    import litellm
+    llm = AsyncOpenAI(
+        api_key=settings.LLM_API_KEY,
+        base_url=settings.LLM_API_BASE or None,
+    )
     full_answer = []
-    tokens_used = 0
 
     try:
-        response = await litellm.acompletion(
+        response = await llm.chat.completions.create(
             model=settings.LLM_MODEL,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             stream=True,
-            api_key=settings.OPENAI_API_KEY,
         )
 
         async for chunk in response:
@@ -116,10 +128,9 @@ async def query_rag(
         logger.error("LLM streaming failed", error=str(e))
         yield {"type": "chunk", "content": f"Ошибка генерации ответа: {str(e)}"}
 
-    # Источники отправляем в конце стрима
     yield {"type": "sources", "sources": sources}
 
-    # ── 6. Сохранение в query_history ────────────────────────────────────────
+    # ── 5. Сохранение в query_history ────────────────────────────────────────
     latency_ms = int((time.time() - start_time) * 1000)
     answer_text = "".join(full_answer)
 
@@ -140,36 +151,3 @@ async def query_rag(
         await db.commit()
     except Exception as e:
         logger.warning("Failed to save query history", error=str(e))
-
-
-def _rerank(question: str, candidates: list[dict], top_k: int = 5) -> list[dict]:
-    """
-    Cross-encoder reranking для улучшения релевантности результатов.
-    Модель: cross-encoder/ms-marco-MiniLM-L-6-v2
-    """
-    if len(candidates) <= top_k:
-        return candidates
-
-    try:
-        from sentence_transformers import CrossEncoder
-        reranker = _get_reranker()
-        pairs = [(question, c["content"]) for c in candidates]
-        scores = reranker.predict(pairs)
-        for i, score in enumerate(scores):
-            candidates[i]["rerank_score"] = float(score)
-        candidates.sort(key=lambda x: x.get("rerank_score", 0), reverse=True)
-    except Exception as e:
-        logger.warning("Reranking failed, using original order", error=str(e))
-
-    return candidates[:top_k]
-
-
-_reranker_instance = None
-
-
-def _get_reranker():
-    global _reranker_instance
-    if _reranker_instance is None:
-        from sentence_transformers import CrossEncoder
-        _reranker_instance = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
-    return _reranker_instance

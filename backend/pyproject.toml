@@ -8,52 +8,51 @@ authors = ["RAG Diploma Project"]
 python = "^3.12"
 
 # Web framework
-fastapi = "^0.115"
-uvicorn = {extras = ["standard"], version = "^0.32"}
-python-multipart = "^0.0.12"
-sse-starlette = "^2.1"
+fastapi = "^0.136.1"
+uvicorn = {extras = ["standard"], version = "^0.46.0"}
+python-multipart = "^0.0.27"
+sse-starlette = "^3.4.2"
 
 # Database
-sqlalchemy = {extras = ["asyncio"], version = "^2.0"}
-asyncpg = "^0.30"
-alembic = "^1.14"
+sqlalchemy = {extras = ["asyncio"], version = "^2.0.49"}
+asyncpg = "^0.31.0"
+alembic = "^1.18.4"
 
 # Auth
-python-jose = {extras = ["cryptography"], version = "^3.3"}
-bcrypt = "^4.0"
+python-jose = {extras = ["cryptography"], version = "^3.5.0"}
+bcrypt = "^5.0.0"
 
 # Weaviate
-weaviate-client = "^4.10"
+weaviate-client = "^4.21.0"
 
 # Document processing
-pymupdf = "^1.25"          # PDF (лучше PyPDF2: таблицы, колонки, скорость)
-python-docx = "^1.1"
-chardet = "^5.2"           # авто-определение кодировки TXT (важно для CP1251)
+pymupdf = "^1.27.2"
+python-docx = "^1.2.0"
+chardet = "^7.4.3"           # авто-определение кодировки TXT (важно для CP1251)
 
-# Embeddings & text splitting
-sentence-transformers = "^3.3"
-langchain-text-splitters = "^0.3"
-tiktoken = "^0.8"          # подсчёт токенов для chunker
+# Text splitting
+langchain-text-splitters = "^1.1.2"
+tiktoken = "^0.12.0"         # подсчёт токенов для chunker
 
-# LLM
-litellm = "^1.55"
+# LLM / Embedding API
+openai = "^2.35.1"
 
 # Async task queue
-celery = {extras = ["redis"], version = "^5.4"}
-redis = "^5.2"
+celery = {extras = ["redis"], version = "^5.6.3"}
+redis = ">=5.0,<6.5"
 
 # Logging & monitoring
-structlog = "^24.4"
-prometheus-fastapi-instrumentator = "^7.0"
+structlog = "^25.5.0"
+prometheus-fastapi-instrumentator = "^7.1.0"
 
 # Config
-pydantic-settings = "^2.6"
-email-validator = "^2.2"
+pydantic-settings = "^2.14.0"
+email-validator = "^2.3.0"
 
 [tool.poetry.dev-dependencies]
-pytest = "^8.3"
-pytest-asyncio = "^0.24"
-httpx = "^0.27"            # AsyncClient для тестов FastAPI
+pytest = "^9.0.3"
+pytest-asyncio = "^1.3.0"
+httpx = "^0.28.1"            # AsyncClient для тестов FastAPI
 
 [build-system]
 requires = ["poetry-core"]

@@ -73,14 +73,13 @@ Weaviate автоматически выбирает тип индекса по 
 - `INACTIVE` — только SSD, реактивация за сотни мс (> 7 дней без запросов)
 - `OFFLOADED` — S3, реактивация за секунды (> 30 дней без запросов)
 
-### Embedding: multilingual-e5-large
+### Embedding: OpenAI-совместимый API
 
-Модель `intfloat/multilingual-e5-large` (HuggingFace, 1024 измерений):
-- Поддерживает русский язык нативно
-- Не требует API-ключей (локальный инференс через sentence-transformers)
-- Требует префиксы: `"query: "` для вопроса, `"passage: "` для документа
-
-Модель загружается один раз при первом запросе и кэшируется (`HF_HOME=/app/.hf_cache`).
+Эмбеддинги генерируются через внешний API (`/embeddings` endpoint, OpenAI-совместимый формат):
+- Настраивается через `EMBEDDING_MODEL`, `EMBEDDING_API_KEY`, `EMBEDDING_API_BASE`
+- `EMBEDDING_API_BASE` пустая → дефолтный OpenAI; любой OpenAI-like провайдер через `base_url`
+- Документные чанки отправляются пачками (`EMBEDDING_BATCH_SIZE`, по умолчанию 512)
+- Префиксы `"query: "` / `"passage: "` сохранены для совместимости с e5-семейством моделей
 
 ### Chunking: RecursiveCharacterTextSplitter
 
@@ -95,15 +94,14 @@ Weaviate автоматически выбирает тип индекса по 
 - Векторный поиск — для семантически близких формулировок
 - Комбинация даёт лучший recall, чем каждый метод по отдельности
 
-Overfetch: запрашивается 20 результатов для последующего ранжирования.
+Запрашивается топ-5 результатов напрямую из Weaviate.
 
-### Cross-Encoder Reranking
+### LLM: OpenAI-совместимый API
 
-После hybrid search топ-20 кандидатов ранжируются моделью `cross-encoder/ms-marco-MiniLM-L-6-v2`. Cross-encoder рассматривает пару (вопрос, чанк) совместно — качество ранжирования выше, чем у bi-encoder (embedding). Топ-5 попадают в контекст LLM.
-
-### LiteLLM: абстракция над LLM
-
-Единый интерфейс для смены провайдера без изменения кода: OpenAI → Claude → Ollama. По умолчанию `gpt-4o-mini`.
+Ответы генерируются через `openai.AsyncOpenAI` с поддержкой `base_url`:
+- Настраивается через `LLM_MODEL`, `LLM_API_KEY`, `LLM_API_BASE`
+- `LLM_API_BASE` пустая → дефолтный OpenAI; кастомные провайдеры (Ollama, LiteLLM-proxy и др.) через `base_url`
+- По умолчанию `gpt-4o-mini`
 
 ### SSE Streaming
 
@@ -116,7 +114,7 @@ Overfetch: запрашивается 20 результатов для посл�
 Пайплайн после загрузки файла:
 1. `parsing` — PDF/DOCX/TXT → plain text + номера страниц
 2. `chunking` — RecursiveCharacterTextSplitter
-3. `embedding` — multilingual-e5-large → float32 векторы
+3. `embedding` — OpenAI-совместимый API → float32 векторы (батчами по EMBEDDING_BATCH_SIZE)
 4. `indexing` — batch insert в Weaviate (тенант `org_{org_id}`)
 5. `completed` — обновить `documents.status`, `chunk_count` в PostgreSQL
 
@@ -202,7 +200,7 @@ organizations ──< users
 
 **`users`** — пользователи организации. Роли: `owner`, `admin`, `member`.
 
-**`refresh_tokens`** — хранение bcrypt-хэшей refresh-токенов.
+**`refresh_tokens`** — хранение SHA-256 хэшей refresh-токенов.
 
 **`knowledge_bases`** — именованные коллекции документов. Денормализованные счётчики `doc_count`, `total_chunks` для быстрого отображения.
 
@@ -240,7 +238,7 @@ backend/
 │   │   ├── weaviate_init.py      # Инициализация схемы коллекции
 │   │   ├── tenant_service.py     # Управление тенантами
 │   │   ├── tenant_controller.py  # Авто-деактивация тенантов (Celery Beat)
-│   │   ├── embedding_service.py  # multilingual-e5-large (singleton)
+│   │   ├── embedding_service.py  # OpenAI-совместимый embeddings API (singleton)
 │   │   ├── rag_service.py        # Полный RAG pipeline
 │   │   └── document_service.py   # CRUD метаданных документов
 │   ├── processors/
@@ -349,15 +347,15 @@ docker compose exec backend python tests/smoke_weaviate.py
 ### Требования
 
 - Docker Desktop (с WSL2 backend для Windows)
-- 8+ ГБ RAM (модель multilingual-e5-large ~2.5 ГБ при загрузке)
-- OpenAI API key (для генерации ответов LLM)
+- 4+ ГБ RAM (локальные модели не используются)
+- API-ключи для LLM и Embedding провайдеров (OpenAI или совместимые)
 
 ### Быстрый старт
 
 ```bash
 # 1. Скопировать и заполнить переменные окружения
 cp .env.example .env
-# Обязательно заполнить: POSTGRES_PASSWORD, WEAVIATE_API_KEY, SECRET_KEY, OPENAI_API_KEY
+# Обязательно заполнить: POSTGRES_PASSWORD, WEAVIATE_API_KEY, SECRET_KEY, LLM_API_KEY, EMBEDDING_API_KEY
 
 # 2. Запустить все контейнеры
 docker compose up -d
@@ -386,17 +384,21 @@ WEAVIATE_API_KEY=your-weaviate-api-key
 # JWT (256-bit случайная строка)
 SECRET_KEY=your-256-bit-secret-key
 
-# OpenAI / LLM
-OPENAI_API_KEY=sk-...
+# LLM (OpenAI-совместимый)
+LLM_API_KEY=sk-...
 LLM_MODEL=gpt-4o-mini
+# LLM_API_BASE=            # пусто = OpenAI; кастомный провайдер: https://my-proxy/v1
+
+# Embedding (OpenAI-совместимый /embeddings)
+EMBEDDING_API_KEY=sk-...
+EMBEDDING_MODEL=text-embedding-3-small
+# EMBEDDING_API_BASE=      # пусто = OpenAI; кастомный провайдер: https://my-proxy/v1
+# EMBEDDING_BATCH_SIZE=512
 
 # Опционально
-EMBEDDING_MODEL=intfloat/multilingual-e5-large
 MAX_FILE_SIZE_MB=50
 CHUNK_SIZE=512
 CHUNK_OVERLAP=50
-ACCESS_TOKEN_EXPIRE_MINUTES=30
-REFRESH_TOKEN_EXPIRE_DAYS=30
 ```
 
 ### Первый вход
@@ -411,8 +413,8 @@ REFRESH_TOKEN_EXPIRE_DAYS=30
 
 ## Известные ограничения
 
-- **Первая загрузка модели:** при первом запуске Celery-воркер загружает `multilingual-e5-large` (~1.3 ГБ) — занимает 5–10 минут. Последующие запуски используют кэш (`./backend/.hf_cache`).
-- **LLM:** требуется действующий `OPENAI_API_KEY`. При placeholder-ключе pipeline работает (search + reranking), но LLM возвращает ошибку авторизации, стримируемую клиенту.
+- **LLM/Embedding API:** требуются действующие ключи (`LLM_API_KEY`, `EMBEDDING_API_KEY`). При невалидном ключе ошибка стримируется клиенту.
+- **Смена модели эмбеддинга:** изменение `EMBEDDING_MODEL` после первой индексации требует пересоздания Weaviate-коллекции (несовместимые размерности векторов).
 - **Tenant Offload:** состояние `OFFLOADED` требует настройки AWS S3 в Weaviate (enterprise-функция).
 
 ---
@@ -442,13 +444,10 @@ REFRESH_TOKEN_EXPIRE_DAYS=30
 | ORM | SQLAlchemy | 2.0 (async) |
 | Миграции | Alembic | 1.14+ |
 | Task queue | Celery | 5.6+ |
-| Embedding | sentence-transformers | 3.3+ |
-| Embedding model | multilingual-e5-large | — |
-| Reranker model | ms-marco-MiniLM-L-6-v2 | — |
-| LLM абстракция | LiteLLM | 1.55+ |
+| Embedding / LLM client | openai (AsyncOpenAI) | 2.35+ |
 | PDF processing | PyMuPDF (fitz) | 1.25+ |
-| Text splitting | langchain-text-splitters | 0.3+ |
-| Encoding detect | chardet | 5.2+ |
+| Text splitting | langchain-text-splitters | 1.1+ |
+| Encoding detect | chardet | 7.4+ |
 | Auth | python-jose + bcrypt | — |
 | Logging | structlog | 24.4+ |
 | Metrics | prometheus-fastapi-instrumentator | 7.0+ |

@@ -86,15 +86,18 @@ services:
       WEAVIATE_API_KEY: "${WEAVIATE_API_KEY}"
       REDIS_URL: "redis://redis:6379/0"
       SECRET_KEY: "${SECRET_KEY}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY}"
       LLM_MODEL: "${LLM_MODEL:-gpt-4o-mini}"
-      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}"
+      LLM_API_KEY: "${LLM_API_KEY}"
+      LLM_API_BASE: "${LLM_API_BASE:-}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-text-embedding-3-small}"
+      EMBEDDING_API_KEY: "${EMBEDDING_API_KEY}"
+      EMBEDDING_API_BASE: "${EMBEDDING_API_BASE:-}"
+      EMBEDDING_BATCH_SIZE: "${EMBEDDING_BATCH_SIZE:-512}"
       MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB:-50}"
       CHUNK_SIZE: "${CHUNK_SIZE:-512}"
       CHUNK_OVERLAP: "${CHUNK_OVERLAP:-50}"
       ACCESS_TOKEN_EXPIRE_MINUTES: "${ACCESS_TOKEN_EXPIRE_MINUTES:-30}"
       REFRESH_TOKEN_EXPIRE_DAYS: "${REFRESH_TOKEN_EXPIRE_DAYS:-30}"
-      HF_HOME: "/app/.hf_cache"    # кэш моделей HuggingFace в смонтированном томе
     volumes:
       - uploads_data:/app/uploads
       - ./backend:/app   # dev: код монтируется напрямую, изменения без пересборки
@@ -120,11 +123,14 @@ services:
       WEAVIATE_GRPC_HOST: "weaviate"
       WEAVIATE_API_KEY: "${WEAVIATE_API_KEY}"
       REDIS_URL: "redis://redis:6379/0"
-      OPENAI_API_KEY: "${OPENAI_API_KEY}"
-      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-intfloat/multilingual-e5-large}"
+      LLM_API_KEY: "${LLM_API_KEY}"
+      LLM_API_BASE: "${LLM_API_BASE:-}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-text-embedding-3-small}"
+      EMBEDDING_API_KEY: "${EMBEDDING_API_KEY}"
+      EMBEDDING_API_BASE: "${EMBEDDING_API_BASE:-}"
+      EMBEDDING_BATCH_SIZE: "${EMBEDDING_BATCH_SIZE:-512}"
       CHUNK_SIZE: "${CHUNK_SIZE:-512}"
       CHUNK_OVERLAP: "${CHUNK_OVERLAP:-50}"
-      HF_HOME: "/app/.hf_cache"    # кэш моделей HuggingFace в смонтированном томе
     volumes:
       - uploads_data:/app/uploads
       - ./backend:/app   # dev: синхронизация кода с backend

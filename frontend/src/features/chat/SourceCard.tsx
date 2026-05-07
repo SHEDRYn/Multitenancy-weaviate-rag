@@ -7,7 +7,7 @@ export function SourceCard({ source }: { source: QuerySource }) {
       <FileText size={12} className="text-gray-400 flex-shrink-0" />
       <span className="truncate max-w-[180px]">{source.filename}</span>
       <span className="text-gray-400 flex-shrink-0">стр. {source.page}</span>
-      <span className="text-blue-500 flex-shrink-0 ml-auto">{(source.score * 100).toFixed(0)}%</span>
+      <span className="text-blue-500 flex-shrink-0 ml-auto">{source.score.toFixed(2)}</span>
     </div>
   );
 }
