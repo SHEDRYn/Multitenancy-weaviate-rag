@@ -1,0 +1,44 @@
+@startuml fig2_4_seq_rag
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+
+autonumber
+
+actor "Пользователь" as U
+participant "Frontend" as FE
+participant "Backend API" as API
+participant "Embedding API" as EMBA
+database "Weaviate" as WV
+participant "LLM API" as LLM
+
+U -> FE : Ввод вопроса
+FE -> API : POST /api/v1/query/\n(SSE-соединение)
+activate API
+
+API -> EMBA : encode_query(question)\n[prefix "query:"]
+EMBA --> API : vector[1024d]
+
+API -> WV : query.hybrid(\n  query=question,\n  vector=vector,\n  alpha=0.5, limit=5,\n  filter=collection_id)
+WV --> API : [chunk_1 .. chunk_5]
+
+API -> API : Дедупликация (doc_id, page)\nФильтрация 20% от max_score
+API -> API : Сборка промпта:\nsystem: цитировать, признавать незнание\nuser: [Источник N] + вопрос
+
+API -> LLM : chat.completions.create(\n  messages, stream=True)
+
+loop Потоковая передача токенов
+  LLM --> API : delta token
+  API --> FE : SSE: {type:"chunk", content}
+  FE --> U : обновление текста
+end
+
+LLM --> API : [DONE]
+API --> FE : SSE: {type:"sources", sources:[...]}
+FE --> U : карточки источников
+API -> API : INSERT query_history
+deactivate API
+
+@enduml

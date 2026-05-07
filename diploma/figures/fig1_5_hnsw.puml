@@ -1,0 +1,64 @@
+@startuml fig1_5_hnsw
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam nodeBackgroundColor #E3F2FD
+skinparam nodeBorderColor #1565C0
+
+title Иерархическая структура HNSW-индекса (Malkov & Yashunin, 2018) [25]
+
+' Layer 2 - top layer (navigation)
+package "Layer 2 — Навигационный слой\n(малое число узлов, длинные рёбра)" as L2 #BBDEFB {
+  node "  v₁  " as V12
+  node "  v₂  " as V22
+  V12 -- V22
+}
+
+' Layer 1 - middle layer
+package "Layer 1 — Промежуточный слой" as L1 #C8E6C9 {
+  node "  v₁  " as V11
+  node "  v₂  " as V21
+  node "  v₃  " as V31
+  node "  v₄  " as V41
+  node "  v₅  " as V51
+  V11 -- V21
+  V11 -- V31
+  V21 -- V41
+  V31 -- V51
+  V41 -- V51
+}
+
+' Layer 0 - bottom layer (all vectors)
+package "Layer 0 — Все векторы\n(плотные локальные рёбра)" as L0 #FFF9C4 {
+  node "  v₁  " as V10
+  node "  v₂  " as V20
+  node "  v₃  " as V30
+  node "  v₄  " as V40
+  node "  v₅  " as V50
+  node "  v₆  " as V60
+  node "★ q" as QV #FFCCBC
+  V10 -- V20
+  V20 -- V30
+  V30 -- V40
+  V40 -- V50
+  V50 -- V60
+  V20 -- V40
+  V30 -- V50
+}
+
+' Search path (red arrows)
+V12 -[#CC0000,bold]-> V22 : 1. Жадный поиск
+V22 -[#CC0000,bold]-> V21 : 2. Спуск ↓
+V21 -[#CC0000,bold]-> V41 : 3. Жадный поиск
+V41 -[#CC0000,bold]-> V40 : 4. Спуск ↓
+V40 -[#CC0000,bold]-> QV  : 5. top-k найдены
+
+note bottom
+  ★ q — вектор запроса
+  Красные стрелки — путь поиска
+  O(log N) — логарифмическая сложность
+  Параметры: M (связи узла), ef (кандидаты при поиске)
+end note
+
+@enduml

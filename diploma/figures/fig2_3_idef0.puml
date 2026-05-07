@@ -1,0 +1,33 @@
+@startuml fig2_3_idef0
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam rectangleBackgroundColor #E3F2FD
+skinparam rectangleBorderColor #1565C0
+skinparam arrowColor #555555
+
+title Контекстная IDEF0-диаграмма (уровень A-0)
+
+' Control (top)
+rectangle "Управление:\nJWT-токен | OWASP-политики\nКонфигурация (.env)" as CTRL #FFF9C4
+
+' Main function (center)
+rectangle "        RAG Knowledge Base System\n\n         Обработка знаний\n      и генерация ответов (A-0)" as FUNC #BBDEFB
+
+' Inputs (left)
+rectangle "Входы:\n\nДокументы\n(PDF / DOCX / TXT)\n\nЗапросы\nпользователей" as IN #C8E6C9
+
+' Outputs (right)
+rectangle "Выходы:\n\nОтветы LLM\nс ссылками на источники\n\nИстория запросов\n\nМетрики (Prometheus)" as OUT #FFCCBC
+
+' Mechanisms (bottom)
+rectangle "Механизмы:\nLLM API | Embedding API\nWeaviate | PostgreSQL | Redis" as MECH #E1BEE7
+
+' Arrows
+IN    -right-> FUNC : входные\nданные
+CTRL  -down->  FUNC : управление
+FUNC  -right-> OUT  : результаты
+MECH  -up->    FUNC : механизмы
+
+@enduml

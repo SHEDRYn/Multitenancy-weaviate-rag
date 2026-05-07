@@ -1,0 +1,46 @@
+@startuml fig2_1_c4
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam componentStyle rectangle
+skinparam packageBackgroundColor #F5F5F5
+
+actor "Пользователь\n(браузер)" as USER
+
+package "Docker Compose Network" {
+  rectangle "rag_nginx\nNginx:alpine\n(reverse proxy)" as NGINX #BBDEFB
+  rectangle "rag_frontend\nReact 19 / Vite 6\n(SPA)" as FE #C8E6C9
+  rectangle "rag_backend\nFastAPI / Python 3.12\n(REST API + RAG pipeline)" as BE #FFF9C4
+
+  package "Хранение данных" {
+    database "rag_postgres\nPostgreSQL 18\n(метаданные)" as PG #FFCCBC
+    database "rag_weaviate\nWeaviate 1.35\n(векторное хранилище\nmulti-tenancy)" as WV #FFCCBC
+    database "rag_redis\nRedis:alpine\n(брокер очереди)" as RD #FFCCBC
+  }
+
+  package "Обработка документов" {
+    rectangle "rag_celery\nCelery Worker\n(parse→chunk→embed→index)" as CW #E1BEE7
+    rectangle "rag_celery_beat\nCelery Beat\n(управление тенантами)" as CB #E1BEE7
+  }
+}
+
+cloud "Внешние API" {
+  rectangle "LLM API\n(OpenAI / GigaChat / vLLM)" as LLMAPI
+  rectangle "Embedding API\n(text-embedding-3 / E5)" as EMBAPI
+}
+
+USER --> NGINX : HTTPS
+NGINX --> FE : статика
+NGINX --> BE : /api/*
+BE --> PG : SQL async\n(SQLAlchemy 2.0)
+BE --> WV : gRPC / REST
+BE --> RD : публикация задач
+BE --> LLMAPI : streaming chat
+BE --> EMBAPI : encode_query()
+CW <-- RD : подписка
+CW --> WV : batch upsert
+CW --> EMBAPI : encode_documents()
+CB --> RD : периодические задачи
+
+@enduml

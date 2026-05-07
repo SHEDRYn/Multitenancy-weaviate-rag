@@ -1,0 +1,53 @@
+@startuml fig1_4_transformer
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam rectangleBackgroundColor #E3F2FD
+skinparam rectangleBorderColor #1565C0
+
+title Encoder-only архитектура трансформера (BERT, E5, BGE)
+
+rectangle "Выходные эмбеддинги\n[CLS] + токенные векторы" as OUT #C8E6C9 {
+}
+
+rectangle " Блок трансформера (повторяется N раз) " as NBLOCK #BBDEFB {
+  rectangle "  Add & Norm  " as AN2 #FFF9C4
+  rectangle "Feed-Forward Network\nd_model → 4×d_model → d_model" as FFN #FFFFFF
+  rectangle "  Add & Norm  " as AN1 #FFF9C4
+  rectangle "Multi-Head Self-Attention\n(h параллельных голов, d_k = d_model/h)" as MHSA #FFFFFF
+
+  MHSA -down-> AN1 : + residual
+  AN1  -down-> FFN
+  FFN  -down-> AN2 : + residual
+}
+
+rectangle "Input Embedding ⊕ Positional Encoding" as EMPOS #FFCCBC {
+}
+
+rectangle "Входные токены: [CLS]  w₁  w₂  …  wₙ" as TOKS #F5F5F5 {
+}
+
+TOKS   -down-> EMPOS
+EMPOS  -down-> MHSA
+AN2    -down-> OUT
+
+note right of MHSA
+  Q = X·W_Q
+  K = X·W_K
+  V = X·W_V
+  Attn = softmax(QKᵀ/√d_k)·V
+end note
+
+note right of AN2
+  Residual connection:
+  LayerNorm(x + sublayer(x))
+end note
+
+note bottom of OUT
+  Применение:
+  получение эмбеддингов предложений
+  для семантического поиска в RAG
+end note
+
+@enduml

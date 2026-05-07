@@ -1,0 +1,29 @@
+@startwbs
+<style>
+wbsDiagram {
+  BackgroundColor #FFFFFF
+  FontName Arial
+  FontSize 12
+  node {
+    BackgroundColor #E3F2FD
+    LineColor #1565C0
+    FontColor #000000
+  }
+  :depth(1) {
+    BackgroundColor #E8F5E9
+    LineColor #2E7D32
+  }
+  :depth(2) {
+    BackgroundColor #FFF9C4
+    LineColor #F57F17
+  }
+}
+</style>
+* Галлюцинации LLM
+** По типу расхождения\nс источником
+*** Intrinsic hallucination\n(ответ противоречит источнику)
+*** Extrinsic hallucination\n(нет верификации в источнике)
+** По природе ошибки
+*** Factuality hallucination\n(противоречие реальным фактам)
+*** Faithfulness hallucination\n(ответ не следует из контекста)
+@endwbs

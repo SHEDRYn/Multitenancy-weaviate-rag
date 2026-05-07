@@ -1,0 +1,35 @@
+@startuml fig1_3_rag_evolution
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+
+rectangle "Naive RAG\n(Lewis et al., 2020)" as NR #BBDEFB
+rectangle "Advanced RAG\n(Gao et al., 2024)" as AR #C8E6C9
+rectangle "Modular RAG\n(Gao et al., 2024)" as MR #FFF9C4
+
+NR -right-> AR : 2022–2023\npre/post-retrieval
+AR -right-> MR : 2023–2024\nмодульная конфигурация
+
+note bottom of NR
+  index → retrieve → generate
+  Простая архитектура
+end note
+
+note bottom of AR
+  + Hybrid search
+  + Query rewriting / HyDE
+  + Context compression
+end note
+
+note bottom of MR
+  Self-RAG, CRAG
+  GraphRAG, Agentic RAG
+end note
+
+note as CUR #FFFFCC
+  Разрабатываемая система —
+  класс Advanced RAG
+end note
+
+@enduml

@@ -1,0 +1,50 @@
+@startuml fig2_3_seq_index
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam sequenceArrowThickness 1.5
+skinparam responseMessageBelowArrow true
+
+autonumber
+
+actor "Пользователь" as U
+participant "Frontend" as FE
+participant "Backend API" as API
+database "PostgreSQL" as PG
+queue "Redis" as RD
+participant "Celery Worker" as CW
+database "Weaviate" as WV
+
+U -> FE : Загрузка файла
+FE -> API : POST /api/v1/documents/upload
+API -> PG : INSERT document\n(status=pending)
+PG --> API : doc_id
+API -> RD : publish(process_document, doc_id)
+API --> FE : 202 {doc_id, task_id}
+FE --> U : Файл принят, обработка...
+
+|||
+== Асинхронная обработка (Celery Worker) ==
+
+CW <-- RD : process_document(doc_id)
+activate CW
+CW -> PG : UPDATE status=processing
+CW -> CW : parse() → ParsedChunk[]
+CW -> CW : chunk_parsed_pages() → chunks[]
+CW -> CW : encode_documents() → vectors[]
+CW -> WV : data.insert_many(chunks, vectors)\n[батчи по 100 объектов]
+WV --> CW : OK
+CW -> PG : UPDATE status=completed\nchunk_count=N
+deactivate CW
+
+|||
+== Опрос статуса ==
+U -> FE : Проверка статуса
+FE -> API : GET /documents/{id}/status
+API -> PG : SELECT document
+PG --> API : {status: completed}
+API --> FE : результат
+FE --> U : Обработано (N чанков)
+
+@enduml

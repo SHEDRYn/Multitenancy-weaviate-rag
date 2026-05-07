@@ -1,0 +1,17 @@
+@startuml fig4_1_test_pyramid
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+
+rectangle "  Smoke-тесты (6)  \nWeaviate, сквозные\nМедленные | Мало" as SMOKE #FFCCBC
+rectangle "      Интеграционные тесты (15)      \nAPI + БД + изоляция данных\nСредняя скорость" as INTEG #FFF9C4
+rectangle "            Модульные тесты (18)            \nChunker + Parsers\nБыстрые | Изолированные | Много" as UNIT #C8E6C9
+
+note right of SMOKE : Наименее —\nнаиболее\nдорогие
+note right of UNIT : Наиболее —\nнаименее\nдорогие
+
+SMOKE -[hidden]down- INTEG
+INTEG -[hidden]down- UNIT
+
+@enduml

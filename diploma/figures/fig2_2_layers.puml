@@ -1,0 +1,42 @@
+@startuml fig2_2_layers
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam componentStyle rectangle
+skinparam packageBackgroundColor #F5F5F5
+
+title Слоистая архитектура бэкенда RAG Knowledge Base
+
+package "API Layer — маршруты (routes)" as API #BBDEFB {
+  component "auth.py" as AUTH
+  component "collections.py" as COLL
+  component "documents.py" as DOCS
+  component "query.py" as QUERY
+  component "history.py" as HIST
+  component "admin.py" as ADM
+}
+
+package "Service Layer — бизнес-логика" as SVC #C8E6C9 {
+  component "rag_service\n(hybrid search, prompt, SSE)" as RAG
+  component "embedding_service\n(encode_query, encode_documents)" as EMB
+  component "tenant_service\n(ACTIVE/INACTIVE/OFFLOADED)" as TENANT
+  component "document_service\n(CRUD метаданных)" as DOC_SVC
+}
+
+package "Repository Layer — доступ к данным" as REPO #FFF9C4 {
+  component "SQLAlchemy 2.0 ORM\n(async + asyncpg)" as ORM
+  component "Weaviate Client v4\n(gRPC + REST)" as WV_CLI
+}
+
+package "Storage Layer — хранение" as STOR #FFCCBC {
+  database "PostgreSQL 18\n(метаданные, история)" as PG
+  database "Weaviate 1.35\n(векторный индекс)" as WV
+  database "Redis\n(брокер Celery)" as RD
+}
+
+API  -down-> SVC  : вызовы сервисов (DI через Depends)
+SVC  -down-> REPO : запросы к данным
+REPO -down-> STOR : SQL / gRPC / pub-sub
+
+@enduml

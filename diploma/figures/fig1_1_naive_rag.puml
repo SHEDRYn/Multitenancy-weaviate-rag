@@ -1,0 +1,36 @@
+@startuml fig1_1_naive_rag
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam roundcorner 8
+skinparam ArrowColor #555555
+
+rectangle "Фаза индексирования (offline)" as IDX #E3F2FD {
+  agent "Документы\n(PDF/DOCX/TXT)" as DOCS
+  agent "Парсинг\nи чанкинг" as CHUNK
+  agent "Encoder-модель\n(эмбеддинги)" as EMBI
+  database "Векторное\nхранилище" as VDB
+  DOCS -right-> CHUNK : текст
+  CHUNK -right-> EMBI : чанки
+  EMBI -right-> VDB : векторы
+}
+
+rectangle "Фаза генерации (online)" as GEN #FFF8E1 {
+  agent "Вопрос\nпользователя" as Q
+  agent "Encoder-модель\n(эмбеддинги)" as EMBQ
+  agent "ANN-поиск\ntop-k" as ANN
+  agent "Формирование\nпромпта" as PROMPT
+  agent "LLM" as LLM_BOX
+  agent "Ответ\nс ссылками" as ANS
+  Q --> EMBQ
+  EMBQ --> ANN : вектор запроса
+  ANN --> PROMPT : k чанков
+  Q --> PROMPT : вопрос
+  PROMPT --> LLM_BOX
+  LLM_BOX --> ANS
+}
+
+VDB --> ANN : поиск\nближайших соседей
+
+@enduml
