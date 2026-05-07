@@ -16,10 +16,11 @@ from typing import Iterable
 
 from docx import Document
 from docx.enum.section import WD_SECTION_START
+from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt
+from docx.shared import Cm, Pt, RGBColor
 
 
 @dataclass(frozen=True)
@@ -32,8 +33,10 @@ class GostConfig:
     margin_bottom_cm: float = 2.0
     font_name: str = "Times New Roman"
     font_size_pt: int = 14
+    table_font_size_pt: int = 12
     line_spacing: float = 1.5
     first_line_indent_cm: float = 1.25
+    table_cell_margin_cm: float = 0.15
     image_max_width_cm: float = 16.0
 
 
@@ -106,6 +109,7 @@ class DiplomaBuilder:
         section.bottom_margin = Cm(self.config.margin_bottom_cm)
         section.different_first_page_header_footer = True
         self._configure_styles()
+        self._configure_hyperlink_style()
         self._add_page_numbers()
 
     def _configure_styles(self) -> None:
@@ -131,6 +135,29 @@ class DiplomaBuilder:
             style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
             style.paragraph_format.space_before = Pt(12)
             style.paragraph_format.space_after = Pt(6)
+
+    def _configure_hyperlink_style(self) -> None:
+        style_names = {style.name for style in self.document.styles}
+        if "Hyperlink" in style_names:
+            style = self.document.styles["Hyperlink"]
+        else:
+            style = self.document.styles.add_style("Hyperlink", WD_STYLE_TYPE.CHARACTER)
+        style.font.name = self.config.font_name
+        style._element.rPr.rFonts.set(qn("w:eastAsia"), self.config.font_name)
+        style.font.size = Pt(self.config.font_size_pt)
+        style.font.color.rgb = RGBColor(0x00, 0x00, 0x00)
+        style.font.underline = False
+
+        for toc_style_name in ("TOC 1", "TOC 2", "TOC 3"):
+            if toc_style_name in style_names:
+                toc_style = self.document.styles[toc_style_name]
+            else:
+                toc_style = self.document.styles.add_style(toc_style_name, WD_STYLE_TYPE.PARAGRAPH)
+            toc_style.font.name = self.config.font_name
+            toc_style._element.rPr.rFonts.set(qn("w:eastAsia"), self.config.font_name)
+            toc_style.font.size = Pt(self.config.font_size_pt)
+            toc_style.font.color.rgb = RGBColor(0x00, 0x00, 0x00)
+            toc_style.paragraph_format.first_line_indent = Cm(0)
 
     def _add_page_numbers(self) -> None:
         footer = self.document.sections[0].footer
@@ -282,23 +309,32 @@ class DiplomaBuilder:
                 run = paragraph.add_run(token[1:-1])
                 run.italic = True
             elif token.startswith("`") and token.endswith("`"):
-                run = paragraph.add_run(token[1:-1])
-                run.font.name = "Courier New"
-                run.font.size = Pt(11)
+                paragraph.add_run(token[1:-1])
             pos = match.end()
         if pos < len(text):
             paragraph.add_run(text[pos:])
 
     def _add_list_item(self, line: str) -> None:
         text = re.sub(r"^(-|\*)\s+", "", line).strip()
-        paragraph = self.document.add_paragraph(style="List Bullet")
-        paragraph.paragraph_format.first_line_indent = Cm(0)
+        paragraph = self.document.add_paragraph()
+        paragraph.paragraph_format.left_indent = Cm(0)
+        paragraph.paragraph_format.first_line_indent = Cm(self.config.first_line_indent_cm)
+        paragraph.add_run("• ")
         self._append_inline_markdown(paragraph, text)
 
     def _add_numbered_item(self, line: str) -> None:
-        text = re.sub(r"^\d+\.\s+", "", line).strip()
-        paragraph = self.document.add_paragraph(style="List Number")
-        paragraph.paragraph_format.first_line_indent = Cm(0)
+        marker_match = re.match(r"^(\d+)\.\s+(.+)$", line)
+        if marker_match:
+            marker = marker_match.group(1) + ". "
+            text = marker_match.group(2).strip()
+        else:
+            marker = ""
+            text = line.strip()
+        paragraph = self.document.add_paragraph()
+        paragraph.paragraph_format.left_indent = Cm(0)
+        paragraph.paragraph_format.first_line_indent = Cm(self.config.first_line_indent_cm)
+        if marker:
+            paragraph.add_run(marker)
         self._append_inline_markdown(paragraph, text)
 
     def _add_code_block(self, lines: list[str], start: int) -> int:
@@ -390,7 +426,7 @@ class DiplomaBuilder:
 
         self.table_counter += 1
         caption = self.document.add_paragraph(
-            f"Таблица {self.table_counter} — Фрагмент раздела «{self.current_section_title}»"
+            f"Таблица {self.table_counter} — Показатели раздела «{self.current_section_title}»"
         )
         caption.paragraph_format.first_line_indent = Cm(0)
         caption.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
@@ -398,15 +434,71 @@ class DiplomaBuilder:
         table = self.document.add_table(rows=1, cols=len(header))
         table.style = "Table Grid"
         for col_idx, text in enumerate(header):
-            table.cell(0, col_idx).text = text
+            self._set_cell_text(table.cell(0, col_idx), text, make_bold=True)
 
         for row in body:
             if len(row) != len(header):
                 continue
             cells = table.add_row().cells
             for col_idx, text in enumerate(row):
-                cells[col_idx].text = text
+                self._set_cell_text(cells[col_idx], text, make_bold=False)
         return i
+
+    def _set_cell_text(self, cell, text: str, make_bold: bool) -> None:
+        parsed = self._parse_inline_markdown(text)
+        paragraph = cell.paragraphs[0]
+        paragraph.clear()
+        paragraph.paragraph_format.left_indent = Cm(0)
+        paragraph.paragraph_format.first_line_indent = Cm(0)
+        paragraph.paragraph_format.space_before = Pt(0)
+        paragraph.paragraph_format.space_after = Pt(0)
+
+        for chunk_text, is_bold, is_italic in parsed:
+            run = paragraph.add_run(chunk_text)
+            run.bold = make_bold or is_bold
+            run.italic = is_italic
+            run.font.name = self.config.font_name
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), self.config.font_name)
+            run.font.size = Pt(self.config.table_font_size_pt)
+            run.font.color.rgb = RGBColor(0x00, 0x00, 0x00)
+        self._set_table_cell_margins(cell)
+
+    def _set_table_cell_margins(self, cell) -> None:
+        tc = cell._tc
+        tc_pr = tc.get_or_add_tcPr()
+        tc_mar = tc_pr.find(qn("w:tcMar"))
+        if tc_mar is None:
+            tc_mar = OxmlElement("w:tcMar")
+            tc_pr.append(tc_mar)
+
+        margin_twips = str(int(self.config.table_cell_margin_cm * 567))
+        for side in ("top", "left", "bottom", "right"):
+            node = tc_mar.find(qn(f"w:{side}"))
+            if node is None:
+                node = OxmlElement(f"w:{side}")
+                tc_mar.append(node)
+            node.set(qn("w:w"), margin_twips)
+            node.set(qn("w:type"), "dxa")
+
+    @staticmethod
+    def _parse_inline_markdown(text: str) -> list[tuple[str, bool, bool]]:
+        pattern = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)")
+        parts: list[tuple[str, bool, bool]] = []
+        pos = 0
+        for match in pattern.finditer(text):
+            if match.start() > pos:
+                parts.append((text[pos : match.start()], False, False))
+            token = match.group(0)
+            if token.startswith("**") and token.endswith("**"):
+                parts.append((token[2:-2], True, False))
+            elif token.startswith("*") and token.endswith("*"):
+                parts.append((token[1:-1], False, True))
+            elif token.startswith("`") and token.endswith("`"):
+                parts.append((token[1:-1], False, False))
+            pos = match.end()
+        if pos < len(text):
+            parts.append((text[pos:], False, False))
+        return [part for part in parts if part[0]]
 
     @staticmethod
     def _split_table_row(row: str) -> list[str]:
@@ -428,8 +520,17 @@ def main() -> None:
     if missing:
         raise FileNotFoundError("Не найдены markdown-файлы:\n" + "\n".join(missing))
 
-    builder.build(markdown_files, OUTPUT_PATH)
-    print(f"Готово: {OUTPUT_PATH}")
+    try:
+        builder.build(markdown_files, OUTPUT_PATH)
+        print(f"Готово: {OUTPUT_PATH}")
+    except PermissionError:
+        fallback_path = ROOT / "Диплом_сборка_ГОСТ_новый.docx"
+        builder = DiplomaBuilder(ROOT, config)
+        builder.build(markdown_files, fallback_path)
+        print(
+            "Основной файл занят другим приложением. "
+            f"Документ сохранён в: {fallback_path}"
+        )
 
 
 if __name__ == "__main__":
